@@ -1,13 +1,9 @@
-# Báo cáo cá nhân · Day26 Release gate — HoVaTen-MSSV
-
-Đổi tên file theo quy tắc `MSSV_HoTen.md`, ví dụ `20241234_NguyenVanAn.md`.
-
-> Mọi nhận định phải dẫn bằng chứng của chính bạn: trace id, version/digest, metric trong report, dòng audit. Không đưa key hay dữ liệu cá nhân thật vào báo cáo.
+# Báo cáo cá nhân · Day26 Release gate — PhanHaiDang-2A202603409
 
 ## 1. Thông tin
 
-- Họ tên:
-- MSSV (trùng `student.yaml`):
+- Họ tên: Phan Hải Đăng
+- MSSV (trùng `student.yaml`): 2A202603409
 - Email:
 - Link repository:
 - Dataset version (in ra khi chạy `eval`):
@@ -16,7 +12,14 @@
 ## 2. CP1 — Trace agent ADK
 
 - Trace Example 1 (span tool), Example 2 (tên/tag/metadata), Example 3 (span từng agent), Example 4 (score), mỗi trace ghi trace id + ảnh hoặc link:
+  - **Example 1 (span tool `say_hello`):** Trace ID `24b38205787981b15ef66d2f6f513346` (`session_id: demo-session`, `user_id: 2A202603409`, 3.56s, 233 tokens) — thấy rõ cây span `call_llm` → `say_hello` → `call_llm`. Ảnh: [`submission/evidence/Example 1.PNG`](../../submission/evidence/Example%201.PNG)
+  - **Example 2 (tên/tag/metadata):** Trace ID `3df30666af53a3ad409e130ab6b822ab` (`session_id: demo-session-2`, `trace_name: hello-agent-request`, tags: `google-adk`, `cookbook`, Custom Metadata: `example = named-trace`, 2.47s, 269 tokens). Ảnh: [`submission/evidence/Example 2.PNG`](../../submission/evidence/Example%202.PNG)
+  - **Example 3 (span từng agent):** Trace ID `2598bbdd9eb39264c8c7233a03cf6e89` (`session_id: pipeline-session`, `trace_name: research-pipeline`, tags: `google-adk`, `multi-agent`, 6.26s, 1k tokens) — thấy rõ 2 span riêng `agent_run [researcher]` (2.58s) và `agent_run [writer]` (3.67s) chạy tuần tự trong `invoke_workflow research_pipeline`. Ảnh: [`submission/evidence/Example 3.PNG`](../../submission/evidence/Example%203.PNG)
+  - **Example 4 (score phản hồi người dùng):** Trace ID `9c50a08695a8a1f0acb053bb11cf9f38` (root span `adk-request`, 1.87s, 266 tokens) — gắn score `user-feedback = 1.00` (`NUMERIC`, comment `"The answer was helpful."`). Ảnh: [`submission/evidence/Example 4.PNG`](../../submission/evidence/Example%204.PNG)
 - Vì sao Example 2 phải dùng `run_async()`:
+  - `propagate_attributes(...)` gắn `trace_name`, `tags`, `metadata` vào **OpenTelemetry context** (dựa trên `contextvars` của Python) của coroutine/thread hiện tại.
+  - `runner.run()` của Google ADK là hàm đồng bộ nhưng bên trong tạo/chạy event loop ở một thread riêng, làm đứt OTel context nên các thuộc tính trong `propagate_attributes(...)` không đi vào span của agent.
+  - `runner.run_async()` chạy trực tiếp trong cùng async event loop và OTel context với `with propagate_attributes(...)`, nên `tags` (`google-adk`, `cookbook`) và `metadata` (`example = named-trace`) được kế thừa đầy đủ vào các span.
 
 ## 3. CP2 — Release unit và baseline
 
