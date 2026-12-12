@@ -69,19 +69,34 @@
 ## 5. CP4 — Candidate và phát hành
 
 - Bạn sửa gì trong `v2.yaml`, nhắm vào điểm yếu nào ở CP2:
+  - Ở CP2, field yếu nhất là **`priority`** (`0.50`) và thứ hai là **`escalate`** (`0.75`).
+  - Trong `release/bundles/v2.yaml` (digest `sha256:a54a55bc74b2b48f`, giữ nguyên model `logix-mini`), đã sửa:
+    - Bổ sung quy tắc phân loại rõ ràng cho **`P1`, `P2`, `P3`** vào `prompt`.
+    - Bổ sung quy tắc **`escalate`** (`escalate chỉ true khi priority là P1`).
+    - Hạ `params.temperature` từ `0.2` xuống `0.1` và tăng `max_tokens` lên `512` để đầu ra ổn định, không bị cắt JSON.
 - Metric v1 → v2 (bảng):
 
 | Metric | v1 | v2 |
 |---|---|---|
-| score | | |
-| category / priority / escalate | | |
-| p95 latency | | |
-| cost / item | | |
+| score | `0.75` | `0.95` (+0.20) |
+| category / priority / escalate | `1.00` / `0.50` / `0.75` | `1.00` / `0.85` / `1.00` |
+| p95 latency | `1073.5 ms` | `1111.5 ms` |
+| cost / item | `$0.000064` | `$0.000078` |
 
-- Đánh đổi cost/latency so với giới hạn trong policy:
+- Đánh đổi cost/latency so với giới hạn trong policy (`gate-v1`):
+  - Prompt dài hơn làm input tokens tăng (ví dụ ticket `T003` tăng từ `256` lên `352` tokens), khiến:
+    - **p95 latency** tăng `+3.54%` (`p95_latency_ratio = 1.0354 <= 1.3`, còn rất xa ngưỡng chặn).
+    - **cost / item** tăng `+21.88%` (`cost_ratio = 1.2188 <= 2.0`, vẫn nằm gọn trong giới hạn policy).
+  - Đổi lại `score` tăng `+0.20` (`score_drop = -0.20 <= 0.02`), `priority_acc` tăng từ `0.50` lên `0.85` và `escalate_acc` lên `1.00`.
 - Release `paused` (judge-timeout) và `promoted`: release id, đường dẫn evidence:
-- Link PR có check `eval-gate` xanh:
+  - **`paused` (`INCONCLUSIVE`, `--judge-timeout 0.3`):** `rel-089cdacdf1` — evidence: [`rel-089cdacdf1-baseline.json`](../../submission/reports/rel-089cdacdf1-baseline.json), [`rel-089cdacdf1-candidate.json`](../../submission/reports/rel-089cdacdf1-candidate.json), [`rel-089cdacdf1-gate.json`](../../submission/reports/rel-089cdacdf1-gate.json) (`production_version_after = 1`).
+  - **`promoted` (`PASS`):** `rel-13b1429cc1` — evidence: [`rel-13b1429cc1-baseline.json`](../../submission/reports/rel-13b1429cc1-baseline.json), [`rel-13b1429cc1-candidate.json`](../../submission/reports/rel-13b1429cc1-candidate.json), [`rel-13b1429cc1-gate.json`](../../submission/reports/rel-13b1429cc1-gate.json) (`production_version_after = 2`).
+- Link PR có check `eval-gate` xanh: PR #1 (ảnh: [`submission/evidence/cp4-pr-green.png`](../../submission/evidence/cp4-pr-green.png))
 - So sánh trace v1 và v2 trên cùng một ticket (trace id):
+  - Ticket **`T003`** (*"Đơn LX571497 của tôi đặt giao tới Vinh đã trễ 5 ngày so với hẹn mà chưa thấy shipper liên hệ. Tôi là khách hàng doanh nghiệp hạng VIP."*):
+    - **v1** (`0ecf854ecd75230be8ac25a7104352a5`): `priority: P3` (sai), `field_accuracy = 0.67`, `256 tokens`.
+    - **v2** (`37b0bfb81da6a9ae9bd91dd41e3dcf4b`): `priority: P1` (đúng), `field_accuracy = 1.00`, `352 tokens`.
+  - Ảnh so sánh: [`submission/evidence/cp4-trace-v1-vs-v2.png`](../../submission/evidence/cp4-trace-v1-vs-v2.png)
 
 ## 6. CP5 — Báo cáo sự cố hotfix
 
