@@ -9,10 +9,19 @@
       "commit_message": "v1 baseline production",
       "created_at": "2026-12-12T08:14:48+00:00",
       "langfuse_version": 1
+    },
+    {
+      "version": 2,
+      "digest": "sha256:a54a55bc74b2b48f",
+      "bundle_path": "release/bundles/v2.yaml",
+      "model": "logix-mini",
+      "commit_message": "Bo sung luat priority P1/P2/P3, luat escalate va ha temperature xuong 0.1",
+      "created_at": "2026-12-12T09:01:51+00:00",
+      "langfuse_version": 2
     }
   ],
   "labels": {
-    "production": 1
+    "production": 2
   },
   "label_history": [
     {
@@ -21,6 +30,13 @@
       "to": 1,
       "at": "2026-12-12T08:14:49+00:00",
       "reason": "bootstrap"
+    },
+    {
+      "label": "production",
+      "from": 1,
+      "to": 2,
+      "at": "2026-12-12T09:02:12+00:00",
+      "reason": "release rel-13b1429cc1: gate PASS"
     }
   ]
 }
