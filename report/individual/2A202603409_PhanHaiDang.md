@@ -6,8 +6,8 @@
 - MSSV (trùng `student.yaml`): 2A202603409
 - Email:
 - Link repository:
-- Dataset version (in ra khi chạy `eval`):
-- Hệ điều hành / Python:
+- Dataset version (in ra khi chạy `eval`): `ds-76a1b3cf4b`
+- Hệ điều hành / Python: Windows 10 / Python 3.13
 
 ## 2. CP1 — Trace agent ADK
 
@@ -23,11 +23,22 @@
 
 ## 3. CP2 — Release unit và baseline
 
-- Digest của v1:
+- Digest của v1: `sha256:417e8368e80dc27a` (version label: `v1-417e8368`)
 - Trường nào nằm trong digest, trường nào không, vì sao:
-- Metric baseline v1 (score và từng field, json_valid, tool_error, p95, cost):
+  - **Nằm trong digest (`PINNED_FIELDS`):** `model`, `params`, `prompt`, `tools`. Đây là các trường trực tiếp quyết định hành vi suy luận và đầu ra của trợ lý AI, nên mọi thay đổi ở các trường này phải tạo ra một digest mới để định danh chính xác phiên bản đang chạy và đảm bảo rollback khôi phục đúng cấu hình.
+  - **Không nằm trong digest:** các trường siêu dữ liệu mô tả như `name`, `description`, `commit_message`, ... vì chúng không ảnh hưởng đến hành vi runtime của model.
+- Metric baseline v1 (score và từng field, json_valid, tool_error, p95, cost) — nguồn: [`submission/reports/eval-v1-417e8368.json`](../../submission/reports/eval-v1-417e8368.json), ảnh lọc Langfuse: [`submission/evidence/cp2-langfuse-filter-v1.png`](../../submission/evidence/cp2-langfuse-filter-v1.png):
+  - `score`: **0.75** (`n = 20`, `scored = 20`, `judge_coverage = 1.0`)
+  - `category_acc`: **1.00** | `priority_acc`: **0.50** | `escalate_acc`: **0.75**
+  - `json_valid_rate`: **1.00** | `tool_error_rate`: **0.00**
+  - `p95_latency_ms`: **1073.5 ms** | `cost_per_item_usd`: **$0.000064** (`6.4e-05`)
 - Field yếu nhất và 2 trace minh họa (trace id + ticket id + output sai ở đâu):
+  - **Field yếu nhất:** `priority` (`priority_acc = 0.50`).
+  - **Trace 1 (`T003`):** Trace ID `0b874ed4c29ec9137d923ede4b0712b9` — Ticket: *"Đơn LX571497 của tôi đặt giao tới Vinh đã trễ 5 ngày so với hẹn mà chưa thấy shipper liên hệ. Tôi là khách hàng doanh nghiệp hạng VIP."* → Output trả về `category: giao_tre` (đúng), `escalate: true` (đúng), nhưng **`priority: P3` (sai)** dù là khách VIP trễ 5 ngày (`field_accuracy = 0.67`). Ảnh: [`submission/evidence/cp2-trace-T003.png`](../../submission/evidence/cp2-trace-T003.png)
+  - **Trace 2 (`T053`):** Trace ID `717e36f2a58a4845b8385e52f7b93f8a` — Ticket: *"Tôi chờ đơn LX471649 (tủ lạnh mini) đã quá hạn 8 ngày, tra cứu thì vẫn 'đang vận chuyển' ở kho Huế."* → Output trả về `category: giao_tre` (đúng), `escalate: true` (đúng), nhưng **`priority: P2` (sai)** dù đơn quá hạn tới 8 ngày. Ảnh: [`submission/evidence/cp2-trace-T053.png`](../../submission/evidence/cp2-trace-T053.png)
 - Điều gì xảy ra khi sửa `v1.yaml` sau khi đã đăng ký, và vì sao như vậy là đúng:
+  - Khi sửa các trường trong `PINNED_FIELDS` của `v1.yaml` sau khi đã đăng ký trong `release/registry.json`, lệnh `eval --label production` sẽ báo lỗi không khớp digest (digest tính lại từ file không còn khớp với `sha256:417e8368e80dc27a` đã ghim trong registry).
+  - Điều này là đúng vì release unit phải **bất biến (immutable)**: nếu cho phép sửa tại chỗ file đã lên production, ta mất khả năng truy vết chính xác cấu hình nào đã tạo ra kết quả/sự cố và không thể rollback an toàn về bản cũ. Muốn thay đổi phải tạo bundle mới (ví dụ `v2.yaml`).
 
 ## 4. CP3 — Eval gate
 
