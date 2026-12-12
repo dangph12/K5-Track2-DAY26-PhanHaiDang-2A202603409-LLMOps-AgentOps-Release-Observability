@@ -100,14 +100,38 @@
 
 ## 6. CP5 — Báo cáo sự cố hotfix
 
-- **Timeline** (giờ, sự kiện, release id): hotfix → gate chặn → override → phát hiện regression → rollback:
+- **Timeline** (giờ UTC, sự kiện, release id): hotfix → gate chặn → override → phát hiện regression → rollback:
+  - `2026-12-12T09:18` — Sinh `release/bundles/v3-hotfix.yaml` (digest `sha256:707a2ec2c176f09c`), mở PR #2 → CI `eval-gate` báo **đỏ** (không merge).
+  - `2026-12-12T09:19:05+00:00` (`rel-7a1baf273a`) & `09:19:13+00:00` (`rel-74f8014e24`) — Chạy `release` cho `v3-hotfix.yaml` → gate **FAIL**, hệ thống **`blocked`** (`production` vẫn giữ `v2`).
+  - `2026-12-12T09:21:53+00:00` (`rel-15bb933884`) — Sales ép đẩy nóng với `--override emergency-promotion-v1` (`INC-2026-001`) → **`override-promoted`** (`production` chuyển sang `v3`).
+  - `2026-12-12T09:22:00+00:00` — Chạy `eval --label production` quan sát production sau override → phát hiện regression nghiêm trọng (`json_valid_rate = 0.0`, `score = 0.0`).
+  - `2026-12-12T09:22:08+00:00` (`rel-b6bf2b9fa8`) — Chạy `rollback --to-version 2` (`INC-2026-001`) → **`rolled-back`**, production khôi phục về **`v2`** trong 15 giây kể từ lúc override.
 - **Thay đổi trong hotfix** (`diff` với v2):
+  - Chỉ đổi trường **`params`**: `max_tokens` bị giảm từ **`512`** xuống **`40`** (commit message: *"Giảm chi phí output token theo yêu cầu tài chính"*). Các trường `model`, `prompt`, `tools`, `temperature` giữ nguyên.
 - **Nguyên nhân gốc** và chuỗi bằng chứng: trường bị đổi → biểu hiện trong trace (≥ 2 trace id) → check gate hỏng (giá trị so với ngưỡng):
+  - **Trường bị đổi:** `params.max_tokens: 512 -> 40` làm model bị cắt output giữa chừng trước khi đóng chuỗi JSON (`finish_reason = "length"`).
+  - **Biểu hiện trong trace (Langfuse, version `cand-707a2ec2`):**
+    - Trace 1 (`T003`, ID `cb3d26d038829fb7932dcbb92c070ba9`): cảnh báo `JSON không hợp lệ (finish_reason=length)`, output bị cắt cụt ở `"...đặt giao tới"`, `json_valid = 0.00`, `field_accuracy = 0.00`. Ảnh: [`submission/evidence/cp5-trace-hotfix-1.png`](../../submission/evidence/cp5-trace-hotfix-1.png)
+    - Trace 2 (`T005`, ID `3a1ab9164836d48c233eb12c1a557a20`): cảnh báo `JSON không hợp lệ (finish_reason=length)`, output bị cắt cụt ở `"...(tủ lạnh mi"`, `json_valid = 0.00`, `field_accuracy = 0.00`. Ảnh: [`submission/evidence/cp5-trace-hotfix-2.png`](../../submission/evidence/cp5-trace-hotfix-2.png)
+  - **Check gate hỏng** (nguồn: [`rel-74f8014e24-gate.json`](../../submission/reports/rel-74f8014e24-gate.json)):
+    - `json_valid_rate`: **`0.0`** (ngưỡng `>= 0.95`) → **FAIL**.
+    - `score_drop`: **`0.95`** (ngưỡng `<= 0.02`, tụt từ `0.95` xuống `0.00`) → **FAIL**.
+    - *(Trong khi `cost_ratio = 0.846` và `p95_latency_ratio = 0.876` đều giảm — cho thấy tối ưu chi phí mù quáng mà bỏ qua chất lượng sẽ phá hỏng toàn bộ hệ thống.)*
 - **Nếu policy chỉ có ngưỡng tuyệt đối**, lỗi này có bị bắt không? (dẫn số):
+  - **Có**, riêng với lỗi `max_tokens = 40` này thì ngưỡng tuyệt đối `json_valid_rate >= 0.95` vẫn bắt được ngay vì `json_valid_rate = 0.0` (0/20 ticket hợp lệ).
+  - Tuy nhiên, nếu một hotfix khác chỉ làm `score` tụt nhẹ (ví dụ từ `0.95` xuống `0.85` mà `json_valid_rate` vẫn `1.0`), ngưỡng tuyệt đối thấp sẽ **bỏ lọt**; chính check tương đối `score_drop <= 0.02` mới chặn được các regression âm thầm.
 - **Override:** reason, ticket. Override nên được kiểm soát thế nào:
+  - `override.name = "emergency-promotion-v1"`, `ticket = "INC-2026-001"`, `reason = "Sales yeu cau day hotfix giam chi phi token ngay trong dem"`.
+  - **Cách kiểm soát override:** chỉ cho phép danh sách override định nghĩa sẵn trong `policy.yaml`; bắt buộc có `ticket` sự cố và `reason` rõ ràng; yêu cầu phê duyệt 2 người (two-person approval / on-call lead); ghi bất biến vào `audit_log.jsonl`; tự động gắn cảnh báo thời gian thực (alert) và đặt TTL bắt buộc post-mortem / rollback nếu metric tụt sau khi lên production.
 - **Rollback:** lệnh, thời gian thực hiện, vì sao nhanh hơn rollback code:
+  - Lệnh: `python src/run.py rollback --to-version 2 --reason "max_tokens=40 cat cut output lam hong JSON hang loat tren production" --ticket INC-2026-001`.
+  - Thời gian thực hiện: **< 1 giây** (chỉ dời nhãn `production` trong `release/registry.json` từ `v3` về `v2` và ghi 1 dòng audit `rel-b6bf2b9fa8`).
+  - **Nhanh hơn rollback code** vì không cần `git revert`, không cần build lại Docker image, không cần chạy lại CI/CD pipeline hay redeploy ứng dụng — chỉ trỏ lại con trỏ version về bundle bất biến `v2` (`sha256:a54a55bc74b2b48f`) đã được kiểm chứng.
 - **Phòng ngừa:** bạn sẽ đổi gì trong policy/quy trình:
-- Link PR có check `eval-gate` đỏ:
+  - Chặn merge PR khi CI `eval-gate` đỏ (Branch Protection Rules trên `main`).
+  - Với mọi hotfix chạm `params.max_tokens` hoặc `prompt`, bắt buộc chạy canary nhỏ (5%) thay vì đẩy 100% production dù có override.
+  - Không cho phép dùng `emergency-promotion-v1` khi `json_valid_rate < 0.5` (hard safety floor không được override).
+- Link PR có check `eval-gate` đỏ: PR #2 (ảnh: [`submission/evidence/cp5-pr-red.png`](../../submission/evidence/cp5-pr-red.png))
 
 ## 7. Bonus (bỏ trống nếu không làm)
 
