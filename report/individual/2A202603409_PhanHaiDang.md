@@ -43,9 +43,28 @@
 ## 4. CP3 — Eval gate
 
 - Lần INCONCLUSIVE: lệnh, kết quả, lý do:
+  - Lệnh:
+    - `python src/run.py eval --bundle release/bundles/v1.yaml --limit 10 --out scratch/eval-v1-limit10.json`
+    - `python src/run.py gate --baseline submission/reports/eval-v1-417e8368.json --candidate scratch/eval-v1-limit10.json`
+  - Kết quả: **`INCONCLUSIVE`** (policy `gate-v1`).
+  - Lý do: `candidate: n=10 < min_samples=15` — số lượng mẫu đánh giá chưa đủ mức tối thiểu trong policy.
+  - Evidence: [`submission/evidence/cp3-gate-inconclusive.txt`](../../submission/evidence/cp3-gate-inconclusive.txt)
 - Lần thử với bundle `scratch/`: lệnh, kết quả, check nào hỏng/đạt:
+  - Thay đổi: sao chép `release/bundles/v1.yaml` sang `scratch/v1-temp.yaml` và đổi `params.temperature` từ `0.2` lên `0.8`.
+  - Lệnh:
+    - `python src/run.py eval --bundle scratch/v1-temp.yaml --out scratch/eval-v1-temp.json`
+    - `python src/run.py gate --baseline submission/reports/eval-v1-417e8368.json --candidate scratch/eval-v1-temp.json`
+  - Kết quả: **`FAIL`** (policy `gate-v1`).
+  - Chi tiết 5 check:
+    - Đạt (4): `json_valid_rate = 1.0000 >= 0.95`, `tool_error_rate = 0.0000 <= 0.05`, `p95_latency_ratio = 1.0000 <= 1.3`, `cost_ratio = 1.0000 <= 2.0`.
+    - Hỏng (1): **`score_drop = 0.0500 <= 0.02`** (tăng `temperature` lên `0.8` làm điểm tụt 5 điểm % so với baseline `0.75`, vượt ngưỡng cho phép `0.02`).
+  - Evidence: [`submission/evidence/cp3-gate-scratch.txt`](../../submission/evidence/cp3-gate-scratch.txt)
 - INCONCLUSIVE khác FAIL thế nào, vì sao không được coi là PASS:
+  - **FAIL** nghĩa là đã có đủ bằng chứng (đủ số mẫu `n >= 15`, đủ `judge_coverage >= 0.9`, đủ metric) và bằng chứng cho thấy candidate thực sự không đạt ít nhất một tiêu chí chất lượng/chi phí/độ trễ.
+  - **INCONCLUSIVE** nghĩa là chưa đủ bằng chứng để kết luận (ví dụ thiếu mẫu `n=10 < 15`, judge timeout làm `judge_coverage < 0.9`, hoặc thiếu metric).
+  - Không được coi `INCONCLUSIVE` là `PASS` vì "không chứng minh được lỗi" không đồng nghĩa với "bản này an toàn": nếu cho qua khi thiếu bằng chứng, lỗi eval/timeout sẽ biến thành lỗ hổng để bản lỗi lọt lên production (fail-closed thay vì fail-open).
 - Vì sao `score_drop` so với baseline:
+  - So sánh tương đối với baseline (`baseline.score - candidate.score <= 0.02`) giúp phát hiện regression ngay cả khi điểm tuyệt đối vẫn có vẻ "ổn" (ví dụ baseline đang `0.75` mà candidate tụt xuống `0.70` trong thử nghiệm `scratch/v1-temp.yaml` với `score_drop = 0.05`). Ngưỡng tuyệt đối cố định thường bị lạc hậu khi hệ thống cải tiến dần (v1 → v2 → v3), còn `score_drop` đảm bảo mỗi bản phát hành không được thụt lùi so với bản production hiện tại.
 
 ## 5. CP4 — Candidate và phát hành
 
