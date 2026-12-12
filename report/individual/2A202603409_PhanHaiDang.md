@@ -4,8 +4,8 @@
 
 - Họ tên: Phan Hải Đăng
 - MSSV (trùng `student.yaml`): 2A202603409
-- Email:
-- Link repository:
+- Email: 26ai.dangph5@vinuni.edu.vn
+- Link repository: https://github.com/dangph12/K5-Track2-DAY26-PhanHaiDang-2A202603409-LLMOps-AgentOps-Release-Observability
 - Dataset version (in ra khi chạy `eval`): `ds-76a1b3cf4b`
 - Hệ điều hành / Python: Windows 10 / Python 3.13
 
@@ -141,13 +141,29 @@
 ## 8. Khó khăn và cách xử lý
 
 - Lỗi đã gặp (log đã che key), nguyên nhân, cách xử lý:
+  1. **Chụp nhầm trace & thiếu tab Metadata ở CP1:** Lúc đầu ảnh `cp1-trace-example1.png` chụp trùng trace `demo-session-2` của Example 2, còn `cp1-trace-named.png` để ở tab `Preview` nên chưa hiện `example = named-trace`. Cách xử lý: đối chiếu lại `session_id` (`demo-session` lúc `15:00:09` vs `demo-session-2` lúc `15:00:13`) và chuyển sang tab `Metadata` để chụp lại đầy đủ.
+  2. **Thiết kế `v2.yaml` ban đầu đặt `temperature: 0.9`:** Nguyên nhân: muốn thử đổi tham số decoding nhưng `temperature` cao lại làm giảm độ chính xác và khiến `score_drop` hỏng. Cách xử lý: hạ `temperature` xuống `0.1`, tăng `max_tokens: 512`, bổ sung luật phân loại `P1/P2/P3` và luật `escalate` vào prompt, giúp `priority_acc` tăng từ `0.50` lên `0.85` và `score` từ `0.75` lên `0.95`.
+  3. **Sai cú pháp lệnh `diff` ở CP5:** Chạy `python src/run.py diff release/bundles/v2.yaml release/bundles/v3-hotfix.yaml` báo lỗi `the following arguments are required: --a, --b`. Cách xử lý: thêm đúng cờ `--a` và `--b` theo argparse của CLI.
 
 ## 9. Tự đánh giá
 
 - Điểm tự chấm theo `RUBRIC.md` (C1–C6, bonus):
+  - **C1 — Trace agent ADK (CP1):** 10/10 (đủ TODO 2–7, 4 ảnh trace rõ nét, giải thích đúng `run_async()`).
+  - **C2 — Release unit và baseline (CP2):** 15/15 (`compute_digest` pass test, `registry.json` + report `eval-v1-417e8368.json`, ảnh lọc version + 2 trace `T003`, `T053`).
+  - **C3 — Eval gate (CP3):** 25/25 (`decide` cài đủ luật bằng chứng + 5 check, có đủ log `INCONCLUSIVE` và `FAIL` với `scratch/v1-temp.yaml`).
+  - **C4 — Candidate và phát hành (CP4):** 20/20 (`decide_and_record` hoàn chỉnh, `v2.yaml` PASS gate, có đủ `paused` + `promoted`, ảnh PR #1 xanh và ảnh so trace v1 vs v2 trên `T003`).
+  - **C5 — Sự cố hotfix (CP5):** 20/20 (PR #2 đỏ không merge, đủ `blocked` → `override-promoted` → `rolled-back` về v2, có 2 ảnh trace `finish_reason=length` và phân tích nguyên nhân gốc).
+  - **C6 — Báo cáo và nộp bài:** 10/10 (đủ file, đúng quy ước tên, không lộ key/email, báo cáo dẫn số liệu và trace ID thực tế).
+  - **Tổng điểm chính tự chấm:** **100/100** | **Bonus:** 0/10 (chưa làm B1, B2).
 - Điều bạn học được nhiều nhất:
+  - Release unit cho hệ thống LLM phải gom đủ cấu hình quyết định hành vi (`model`, `params`, `prompt`, `tools`) thành bản bất biến có content digest, nhờ đó mới truy vết được trên Langfuse và rollback trong dưới 1 giây.
+  - Eval gate cần phân biệt rõ `INCONCLUSIVE` với `PASS`/`FAIL` (fail-closed) và kết hợp cả ngưỡng tuyệt đối lẫn so sánh tương đối (`score_drop`) để chặn các lỗi như `max_tokens=40` hoặc tụt điểm âm thầm.
 
 ## 10. Tài liệu tham khảo
 
 - Tài liệu đã dùng:
+  - Đề bài, `CHECKPOINTS.md`, `RULES.md`, `RUBRIC.md`, `SUBMISSION.md` của khóa học Day26.
+  - Langfuse Cookbook: *Observability for Google ADK* (`integration_google_adk.ipynb`).
+  - Tài liệu Google ADK (`google-adk`) và OpenInference (`openinference-instrumentation-google-adk`).
 - Công cụ AI đã dùng, dùng cho phần nào:
+  - **Antigravity (Gemini):** hỗ trợ giải thích yêu cầu từng checkpoint, kiểm tra/gợi ý code cho `part1_adk_tracing.py`, `bundle.py`, `gate.py`, `release.py`, rà soát ảnh chụp bằng chứng Langfuse/GitHub Actions và tổng hợp số liệu từ report JSON vào báo cáo. Toàn bộ lệnh thực thi, thiết kế prompt `v2.yaml`, tạo PR, chạy release/override/rollback và ảnh chụp trace đều do bản thân tự thực hiện trên môi trường và tài khoản cá nhân.
